@@ -33,7 +33,7 @@ jobs:
             mv "$CLANG_ROOT"/* "$HOME/toolchains/clang"/
           fi
           "$HOME/toolchains/clang/bin/clang" --version
-          git clone --depth=1 -b lineage-20.0 \
+          git clone --depth=1 -b lineage-19.1 \
             https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git \
             "$HOME/toolchains/gcc64"
 
