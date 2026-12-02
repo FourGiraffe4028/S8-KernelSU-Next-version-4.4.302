@@ -21,11 +21,18 @@ jobs:
             bc bison build-essential cpio flex \
             libelf-dev libssl-dev python3 zip curl git
 
-      - name: Setup AOSP Clang and GCC 4.9 binutils
+      - name: Setup Clang 14 and GCC 4.9 binutils
         run: |
           mkdir -p "$HOME/toolchains/clang" "$HOME/toolchains/gcc64"
-          curl -LSs "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android11-release/clang-r383902.tar.gz" \
-            | tar -xz -C "$HOME/toolchains/clang"
+          curl -fLSs -o /tmp/clang.tar.gz \
+            "https://github.com/ZyCromerZ/Clang/releases/download/14.0.6-20261022-release/Clang-14.0.6-20261022.tar.gz"
+          tar -xzf /tmp/clang.tar.gz -C "$HOME/toolchains/clang"
+          rm -f /tmp/clang.tar.gz
+          if [ ! -x "$HOME/toolchains/clang/bin/clang" ]; then
+            CLANG_ROOT=$(dirname "$(dirname "$(find "$HOME/toolchains/clang" -maxdepth 3 -name clang -type f | head -n1)")")
+            mv "$CLANG_ROOT"/* "$HOME/toolchains/clang"/
+          fi
+          "$HOME/toolchains/clang/bin/clang" --version
           git clone --depth=1 -b lineage-20.0 \
             https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git \
             "$HOME/toolchains/gcc64"
