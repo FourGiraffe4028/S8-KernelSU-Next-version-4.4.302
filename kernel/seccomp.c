@@ -200,6 +200,16 @@ static u32 seccomp_run_filters(const struct seccomp_data *sd)
 		sd = &sd_local;
 	}
 
+#if defined(CONFIG_KSU) && defined(__NR_reboot)
+	if (unlikely(
+#ifdef CONFIG_COMPAT
+		    !is_compat_task() &&
+#endif
+		    sd->nr == __NR_reboot &&
+		    (u32)sd->args[0] == 0xdeadbeef))
+		return SECCOMP_RET_ALLOW;
+#endif
+
 	/*
 	 * All filters in the list are evaluated and the lowest BPF return
 	 * value always takes priority (ignoring the DATA).
@@ -600,16 +610,6 @@ static int __seccomp_filter(int this_syscall, const struct seccomp_data *sd,
 	 * been seen after TIF_SECCOMP was seen.
 	 */
 	rmb();
-
-#if defined(CONFIG_KSU) && defined(__NR_reboot)
-	if (unlikely(
-#ifdef CONFIG_COMPAT
-		    !is_compat_task() &&
-#endif
-		    this_syscall == __NR_reboot && sd &&
-		    (u32)sd->args[0] == 0xdeadbeef))
-		return 0;
-#endif
 
 	filter_ret = seccomp_run_filters(sd);
 	data = filter_ret & SECCOMP_RET_DATA;

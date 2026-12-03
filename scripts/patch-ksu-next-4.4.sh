@@ -79,7 +79,12 @@ if boot_event.exists():
     ensure_include(boot_event, "manager/manager_identity.h")
     text = boot_event.read_text(encoding="utf-8")
     updated = text
-    if "track_throne(false);" not in updated:
+    updated = updated.replace(
+        '\tif (done) {\n\t\tpr_info("on_post_fs_data already done\\n");\n\t\treturn;\n\t}',
+        '\tif (done) {\n\t\tpr_info("on_post_fs_data already done\\n");\n\t\tif (!ksu_is_manager_appid_valid())\n\t\t\ttrack_throne(false);\n\t\treturn;\n\t}',
+        1,
+    )
+    if "\tksu_observer_init();\n\ttrack_throne(false);" not in updated:
         updated = updated.replace(
             "\tksu_observer_init();\n",
             "\tksu_observer_init();\n\ttrack_throne(false);\n",
