@@ -97,6 +97,27 @@ if boot_event.exists():
     if updated != text:
         boot_event.write_text(updated, encoding="utf-8", newline="\n")
         print(f"[+] Patched throne tracking on boot in {boot_event}")
+
+# 5. Fix Linux 4.4 AVC seqno mismatch in reset_avc_cache() and allow init -> ksud symlink
+rules_c = ksu_dir / "selinux/rules.c"
+if rules_c.exists():
+    text = rules_c.read_text(encoding="utf-8")
+    updated = text
+    updated = updated.replace(
+        "\tstatic u32 ksu_avc_seqno = 1;\n\tu32 seqno = ++ksu_avc_seqno;\n",
+        "\tu32 seqno = 0;\n",
+    )
+    if 'ksu_allow(db, "init", "adb_data_file", "lnk_file", ALL);' not in updated:
+        updated = updated.replace(
+            '    ksu_allow(db, "init", "adb_data_file", "dir", ALL); // #1289\n',
+            '    ksu_allow(db, "init", "adb_data_file", "dir", ALL); // #1289\n'
+            '    ksu_allow(db, "init", "adb_data_file", "lnk_file", ALL);\n'
+            '    ksu_allow(db, "init", "ksu_file", "file", ALL);\n',
+            1,
+        )
+    if updated != text:
+        rules_c.write_text(updated, encoding="utf-8", newline="\n")
+        print(f"[+] Patched AVC seqno and init ksud rules in {rules_c}")
 PY
 
 echo "[+] Done applying 4.4 compatibility patches."
