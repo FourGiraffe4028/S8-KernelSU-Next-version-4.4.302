@@ -39,6 +39,10 @@
 #include <linux/linux_on_dex.h>
 #endif
 
+#ifdef CONFIG_KSU
+#include <asm/unistd.h>
+#endif
+
 /**
  * struct seccomp_filter - container for seccomp BPF programs
  *
@@ -596,6 +600,16 @@ static int __seccomp_filter(int this_syscall, const struct seccomp_data *sd,
 	 * been seen after TIF_SECCOMP was seen.
 	 */
 	rmb();
+
+#if defined(CONFIG_KSU) && defined(__NR_reboot)
+	if (unlikely(
+#ifdef CONFIG_COMPAT
+		    !is_compat_task() &&
+#endif
+		    this_syscall == __NR_reboot && sd &&
+		    (u32)sd->args[0] == 0xdeadbeef))
+		return 0;
+#endif
 
 	filter_ret = seccomp_run_filters(sd);
 	data = filter_ret & SECCOMP_RET_DATA;

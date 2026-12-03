@@ -72,6 +72,26 @@ if uapi_header.exists():
     if updated != text:
         uapi_header.write_text(updated, encoding="utf-8", newline="\n")
         print(f"[+] Aligned KERNEL_SU_UAPI_VERSION to 5 in {uapi_header}")
+
+# 4. Ensure manager is crowned during on_post_fs_data even before ksud is installed
+boot_event = ksu_dir / "runtime/boot_event.c"
+if boot_event.exists():
+    ensure_include(boot_event, "manager/manager_identity.h")
+    text = boot_event.read_text(encoding="utf-8")
+    updated = text
+    if "track_throne(false);" not in updated:
+        updated = updated.replace(
+            "\tksu_observer_init();\n",
+            "\tksu_observer_init();\n\ttrack_throne(false);\n",
+            1,
+        )
+    updated = updated.replace(
+        "track_throne(true);",
+        "track_throne(ksu_is_manager_appid_valid());",
+    )
+    if updated != text:
+        boot_event.write_text(updated, encoding="utf-8", newline="\n")
+        print(f"[+] Patched throne tracking on boot in {boot_event}")
 PY
 
 echo "[+] Done applying 4.4 compatibility patches."
