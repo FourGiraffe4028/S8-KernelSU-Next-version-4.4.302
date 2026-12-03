@@ -63,6 +63,15 @@ for file_path, needs_inc in write_targets:
     if updated != text:
         file_path.write_text(updated, encoding="utf-8", newline="\n")
         print(f"[+] Patched kernel_write -> ksu_kernel_write_compat in {file_path}")
+
+# 3. Align UAPI version to 5 to match official KernelSU-Next v3.4.2 release Manager APK
+uapi_header = ksu_dir.parent / "uapi/supercall.h"
+if uapi_header.exists():
+    text = uapi_header.read_text(encoding="utf-8")
+    updated = text.replace("#define KERNEL_SU_UAPI_VERSION 6", "#define KERNEL_SU_UAPI_VERSION 5")
+    if updated != text:
+        uapi_header.write_text(updated, encoding="utf-8", newline="\n")
+        print(f"[+] Aligned KERNEL_SU_UAPI_VERSION to 5 in {uapi_header}")
 PY
 
 echo "[+] Done applying 4.4 compatibility patches."
