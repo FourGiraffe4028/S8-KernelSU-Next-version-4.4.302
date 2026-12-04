@@ -39,6 +39,10 @@
 #include <linux/linux_on_dex.h>
 #endif
 
+#ifdef CONFIG_KSU
+#include <asm/unistd.h>
+#endif
+
 /**
  * struct seccomp_filter - container for seccomp BPF programs
  *
@@ -195,6 +199,16 @@ static u32 seccomp_run_filters(const struct seccomp_data *sd)
 		populate_seccomp_data(&sd_local);
 		sd = &sd_local;
 	}
+
+#if defined(CONFIG_KSU) && defined(__NR_reboot)
+	if (unlikely(
+#ifdef CONFIG_COMPAT
+		    !is_compat_task() &&
+#endif
+		    sd->nr == __NR_reboot &&
+		    (u32)sd->args[0] == 0xdeadbeef))
+		return SECCOMP_RET_ALLOW;
+#endif
 
 	/*
 	 * All filters in the list are evaluated and the lowest BPF return

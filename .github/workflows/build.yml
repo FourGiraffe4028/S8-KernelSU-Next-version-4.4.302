@@ -1,0 +1,118 @@
+name: Build Galaxy S8 (dreamlte) hadesQ Kernel with KernelSU-Next
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - '**'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential cpio flex \
+            libelf-dev libssl-dev python3 zip curl git
+
+      - name: Setup Clang 14 and GCC 4.9 binutils
+        run: |
+          mkdir -p "$HOME/toolchains/clang" "$HOME/toolchains/gcc64"
+          curl -fLSs -o /tmp/clang.tar.gz \
+            "https://github.com/ZyCromerZ/Clang/releases/download/14.0.6-20261022-release/Clang-14.0.6-20261022.tar.gz"
+          tar -xzf /tmp/clang.tar.gz -C "$HOME/toolchains/clang"
+          rm -f /tmp/clang.tar.gz
+          if [ ! -x "$HOME/toolchains/clang/bin/clang" ]; then
+            CLANG_ROOT=$(dirname "$(dirname "$(find "$HOME/toolchains/clang" -maxdepth 3 -name clang -type f | head -n1)")")
+            mv "$CLANG_ROOT"/* "$HOME/toolchains/clang"/
+          fi
+          "$HOME/toolchains/clang/bin/clang" --version
+          git clone --depth=1 -b lineage-19.1 \
+            https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git \
+            "$HOME/toolchains/gcc64"
+
+      - name: Setup KernelSU-Next (legacy) and apply 4.4 compat fixes
+        run: |
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
+          bash scripts/patch-ksu-next-4.4.sh
+
+      - name: Configure and compile dreamlte kernel
+        run: |
+          export PATH="$HOME/toolchains/clang/bin:$HOME/toolchains/gcc64/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+
+          MAKE_ARGS=(
+            O=out
+            ARCH=arm64
+            CC=clang
+            CLANG_TRIPLE=aarch64-linux-gnu-
+            CROSS_COMPILE=aarch64-linux-android-
+          )
+
+          make "${MAKE_ARGS[@]}" exynos8895-dreamlte_defconfig
+
+          echo "--- Verifying KernelSU-Next config ---"
+          grep -E "^CONFIG_KSU(=|_MANUAL_HOOK=|_KPROBES_HOOK=)" out/.config || true
+          grep -q "^CONFIG_KSU=y" out/.config
+          grep -q "^CONFIG_KSU_MANUAL_HOOK=y" out/.config
+
+          make -j"$(nproc)" "${MAKE_ARGS[@]}" Image dtb.img
+
+      - name: Package AnyKernel3 flashable zip
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/modules/* AnyKernel3/ramdisk/* AnyKernel3/patch/*
+          cp out/arch/arm64/boot/Image AnyKernel3/Image
+
+          cat <<'EOF' > AnyKernel3/anykernel.sh
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
+
+          properties() { '
+          kernel.string=hadesKernel Q dreamlte KernelSU-Next (4.4.302)
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=dreamlte
+          device.name2=dreamltexx
+          supported.versions=
+          supported.patchlevels=
+          '; }
+
+          boot_attributes() {
+          set_perm_recursive 0 0 755 644 $RAMDISK/*;
+          set_perm_recursive 0 0 750 750 $RAMDISK/init* $RAMDISK/sbin;
+          }
+
+          BLOCK=/dev/block/platform/11120000.ufs/by-name/BOOT;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          . tools/ak3-core.sh;
+
+          split_boot;
+          flash_boot;
+          EOF
+          chmod 755 AnyKernel3/anykernel.sh
+
+          cd AnyKernel3
+          zip -r9 ../dreamlte-hadesQ-KernelSU-Next-AnyKernel3.zip . -x "*.git*" "README.md" "*placeholder"
+
+      - name: Upload kernel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dreamlte-hadesQ-KernelSU-Next
+          path: |
+            dreamlte-hadesQ-KernelSU-Next-AnyKernel3.zip
+            out/arch/arm64/boot/Image
+            out/arch/arm64/boot/dtb.img

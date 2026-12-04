@@ -116,3 +116,11 @@ all.config
 # fetched Android config fragments
 android/configs/android-*.cfg
 linux-upstream.sh
+
+# KernelSU-Next & build output
+!.github/
+!.github/**
+KernelSU-Next/
+drivers/kernelsu
+out/
+AnyKernel3/
